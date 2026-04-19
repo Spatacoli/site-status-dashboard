@@ -1,0 +1,1 @@
+This is a sample site for the YouTube video "Automate Your Dev Workflow with Scripts, Make & Just." The important thing here is how the scripts are written so that the Makefile and the justfile take advantage of them to simplify your developer workflow.
