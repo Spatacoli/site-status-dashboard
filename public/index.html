@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Site Status Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      max-width: 900px;
+      margin: 0 auto 2rem;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+
+    h1 span {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #22c55e;
+      margin-right: 0.5rem;
+      animation: pulse 2s infinite;
+      vertical-align: middle;
+      position: relative;
+      top: -1px;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .meta {
+      font-size: 0.8rem;
+      color: #64748b;
+      text-align: right;
+    }
+
+    .meta strong {
+      color: #94a3b8;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: #1e2433;
+      border: 1px solid #2d3748;
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      transition: border-color 0.2s, transform 0.15s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: #4a5568;
+    }
+
+    .card.up    { border-top: 3px solid #22c55e; }
+    .card.down  { border-top: 3px solid #ef4444; }
+    .card.loading { border-top: 3px solid #475569; }
+
+    .card-name {
+      font-weight: 600;
+      font-size: 1rem;
+      color: #f1f5f9;
+      margin-bottom: 0.25rem;
+    }
+
+    .card-url {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-bottom: 1rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      margin-bottom: 0.85rem;
+    }
+
+    .badge-up   { background: #052e16; color: #4ade80; }
+    .badge-down { background: #2d0a0a; color: #f87171; }
+    .badge-loading { background: #1e293b; color: #64748b; }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .stats {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .stat {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+    }
+
+    .stat-label { color: #64748b; }
+    .stat-value { color: #cbd5e1; font-variant-numeric: tabular-nums; }
+
+    .error-msg {
+      font-size: 0.7rem;
+      color: #f87171;
+      margin-top: 0.5rem;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .skeleton {
+      background: linear-gradient(90deg, #1e2433 25%, #2a3347 50%, #1e2433 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 4px;
+      height: 14px;
+      margin-bottom: 0.5rem;
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .footer {
+      max-width: 900px;
+      margin: 2rem auto 0;
+      font-size: 0.75rem;
+      color: #374151;
+      text-align: center;
+    }
+
+    #countdown {
+      display: inline-block;
+      min-width: 1.5ch;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span></span>Site Status</h1>
+    <div class="meta">
+      <div>Last checked: <strong id="last-updated">—</strong></div>
+      <div>Refreshing in <strong><span id="countdown">30</span>s</strong></div>
+    </div>
+  </header>
+
+  <div class="grid" id="grid">
+    <!-- Cards injected by JS -->
+  </div>
+
+  <div class="footer">Checks run every 30 seconds &nbsp;·&nbsp; Timeout: 5s per site</div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const lastUpdatedEl = document.getElementById('last-updated');
+    const countdownEl = document.getElementById('countdown');
+
+    let countdownVal = 30;
+    let timer;
+
+    function skeletonCard() {
+      return `
+        <div class="card loading">
+          <div class="skeleton" style="width:60%;height:16px;margin-bottom:6px"></div>
+          <div class="skeleton" style="width:80%;height:10px;margin-bottom:16px"></div>
+          <div class="skeleton" style="width:50%;height:24px;margin-bottom:12px"></div>
+          <div class="skeleton" style="width:100%"></div>
+          <div class="skeleton" style="width:100%"></div>
+        </div>`;
+    }
+
+    function renderSkeletons(count) {
+      grid.innerHTML = Array(count).fill(skeletonCard()).join('');
+    }
+
+    function formatTime(isoString) {
+      if (!isoString) return '—';
+      const d = new Date(isoString);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function renderCards(sites) {
+      grid.innerHTML = sites.map(site => {
+        const isUp = site.status === 'UP';
+        const statusClass = isUp ? 'up' : 'down';
+        const badgeClass = isUp ? 'badge-up' : 'badge-down';
+        const statusLabel = isUp ? 'UP' : 'DOWN';
+
+        const responseTime = site.responseTimeMs
+          ? `${site.responseTimeMs} ms`
+          : '—';
+        const statusCode = site.statusCode
+          ? site.statusCode
+          : '—';
+
+        const errorBlock = site.error
+          ? `<div class="error-msg">${site.error}</div>`
+          : '';
+
+        return `
+          <div class="card ${statusClass}">
+            <div class="card-name">${site.name}</div>
+            <div class="card-url">${site.url}</div>
+            <div class="badge ${badgeClass}">
+              <span class="badge-dot"></span>${statusLabel}
+            </div>
+            <div class="stats">
+              <div class="stat">
+                <span class="stat-label">Response</span>
+                <span class="stat-value">${responseTime}</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Status code</span>
+                <span class="stat-value">${statusCode}</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Checked at</span>
+                <span class="stat-value">${formatTime(site.checkedAt)}</span>
+              </div>
+            </div>
+            ${errorBlock}
+          </div>`;
+      }).join('');
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        renderCards(data);
+        lastUpdatedEl.textContent = new Date().toLocaleTimeString();
+      } catch (err) {
+        grid.innerHTML = `<p style="color:#f87171;grid-column:1/-1">Failed to fetch status: ${err.message}</p>`;
+      }
+    }
+
+    function startCountdown() {
+      clearInterval(timer);
+      countdownVal = 30;
+      countdownEl.textContent = countdownVal;
+      timer = setInterval(() => {
+        countdownVal--;
+        countdownEl.textContent = countdownVal;
+        if (countdownVal <= 0) {
+          fetchStatus();
+          countdownVal = 30;
+        }
+      }, 1000);
+    }
+
+    // Initial load
+    renderSkeletons(4);
+    fetchStatus().then(startCountdown);
+  </script>
+</body>
+</html>
